@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuizbyBhaiya | ज्ञानालय</title><style>
+:root{--bg:#000;--card:#151515;--tx:#fff;--mu:#b5b5b5;--ln:#383838;--red:#e3121a}
+.light{--bg:#f5f5f7;--card:#fff;--tx:#111;--mu:#555;--ln:#ccc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,'Noto Sans Devanagari',sans-serif}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:3px solid var(--red)}
+header img{width:48px;height:48px;object-fit:contain;background:#000;border-radius:10px;padding:3px}header div{flex:1;line-height:1.25}small{color:var(--mu)}
+main{max-width:720px;margin:auto;padding:14px}a{color:var(--tx)}
+button,input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:9px 12px}
+input,select,textarea{width:100%;margin:5px 0}button{cursor:pointer}.p{background:var(--red);color:#fff;border-color:var(--red)}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.c{text-align:left;border-left:5px solid var(--red);min-height:66px}
+.o{display:block;width:100%;text-align:left;margin:9px 0}.o.ok{background:#11692f;color:#fff}.o.no{background:#9d1016;color:#fff}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:12px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tk{overflow:hidden;white-space:nowrap;background:var(--red);color:#fff;padding:5px}.tk span{display:inline-block;padding-left:100%;animation:t 25s linear infinite}@keyframes t{to{transform:translateX(-100%)}}
+.quiz header,.quiz .tk{display:none}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid var(--ln);padding:6px}
+</style></head><body>
+<header><img src="logo.png" alt="ज्ञानालय लोगो"><div><b>ज्ञानालय</b> QuizbyBhaiya<br><small>by Raushan Bhaiya</small></div><button onclick="theme()" aria-label="थीम बदलें">◐</button><button onclick="admin()">Admin</button></header>
+<div class="tk"><span id="tk"></span></div><main id="m"></main>
+<script src="questions-data.js"></script><script>
+const HASH='0eb5051361fb0b18b253ed7884df46ec8aba5a39b18556908c1449c830285528',$=i=>document.getElementById(i),m=$('m');
+const get=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}},put=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(e){alert('स्टोरेज भर गया है')}};
+const F=window.GYANALAYA_QUIZ_DATA,o=get('gd'),D=o&&o.ver===F.ver?o:F;
+let user=get('gu'),board=get('gb',[]),Q,T,isAdmin=false,list=[];
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const B=(t,f,c='')=>{list.push(f);return `<button class="${c}" data-f="${list.length-1}">${t}</button>`};
+const show=h=>{m.innerHTML=h;m.querySelectorAll('[data-f]').forEach(b=>b.onclick=list[b.dataset.f]);scrollTo(0,0)};
+const theme=()=>put('gl',document.body.classList.toggle('light'));
+if(get('gl'))document.body.classList.add('light');
+function ticker(){const t=board.slice(0,5).map((r,i)=>`#${i+1} ${r.name} ${r.pct}%`).join('  |  ');$('tk').textContent=D.ticker+(t?'  |  टॉप 5: '+t:'')}
+function home(){clearInterval(T);Q=null;document.body.className=get('gl')?'light':'';ticker();if(!user)return login();list=[];
+show(`<h2>नमस्ते, ${e(user.name)}</h2><div class="g">${[12,10,9,8,7].map(c=>B('<b>Class '+c+'</b><br><small>विषयवार टेस्ट</small>',()=>cls(c),'c')).join('')}</div><h3>विशेष सेक्शन</h3><div class="g">
+${B('<b>MATH 10TH NCERT OBJECTIVE</b><br><small>14 अध्याय</small>',()=>sets(s=>s.sec==='math','MATH 10TH NCERT OBJECTIVE'),'c')}
+${B('<b>हिंदी व्याकरण</b><br><small>टॉपिकवार टेस्ट</small>',()=>sets(s=>s.sec==='hindi','हिंदी व्याकरण'),'c')}
+${B('<b>Subjective Question Bank</b><br><small>गणित, अध्यायवार</small>',subj,'c')}</div><p>${B('लीडरबोर्ड',leader)}</p>
+<p><a href="https://instagram.com/bhaiya_raushan" target="_blank">Instagram: @bhaiya_raushan</a><br><a href="https://youtube.com/@MidnightStudyy" target="_blank">YouTube: @MidnightStudyy</a></p>`)}
+function login(){list=[];show(`<h2>शुरू करें</h2><input id="n" placeholder="आपका नाम"><input id="p" inputmode="numeric" maxlength="10" placeholder="10 अंकों का मोबाइल नंबर"><select id="k">${[10,12,9,8,7].map(c=>'<option>'+c).join('')}</select>${B('आगे बढ़ें',()=>{const n=$('n').value.trim(),p=$('p').value;if(!n||!/^\d{10}$/.test(p))return alert('नाम और सही 10 अंकों का नंबर भरें');user={name:n,phone:p,cls:$('k').value};put('gu',user);home()},'p')}`)}
+const back=()=>B('← होम',home);
+function cls(c){const a=D.sets.filter(s=>s.cls==c&&s.sec==='sets'),subs=[...new Set(a.map(s=>s.sub))];list=[];
+show(back()+`<h2>Class ${c}</h2><div class="g">${subs.map(x=>B(e(x),()=>sets(s=>s.cls==c&&s.sec==='sets'&&s.sub===x,x),'c')).join('')||'इस कक्षा के प्रश्न जल्द जोड़े जाएँगे।'}</div>`)}
+function sets(f,title){list=[];show(back()+`<h2>${e(title)}</h2><div class="g">${D.sets.filter(f).map(s=>B(`<b>${e(s.title)}</b><br><small>${s.q.length} प्रश्न</small>`,()=>start(s.title+' – '+s.sub,s.q),'c')).join('')}</div>`)}
+function subj(){list=[];const ch=[...new Set(D.subj.map(x=>x.ch))];show(back()+`<h2>Subjective Question Bank</h2>`+ch.map(c=>`<h3>${e(c)}</h3>`+D.subj.filter(x=>x.ch===c).map((x,i)=>`<div class="box"><b>प्र.${i+1}</b> ${e(x.q)}<details><summary>उत्तर / संकेत</summary>${e(x.a)}</details></div>`).join('')).join(''))}
+function start(title,qs,retry){if(!qs.length)return alert('इसमें अभी प्रश्न नहीं हैं');Q={title,qs,i:0,score:0,wrong:[],retry,end:Date.now()+D.timer*6e4};document.body.classList.add('quiz');document.documentElement.requestFullscreen?.().catch(()=>{});ques();clearInterval(T);T=setInterval(tick,500)}
+function tick(){const s=Math.max(0,Math.ceil((Q.end-Date.now())/1000));if($('tm'))$('tm').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');if(!s)result()}
+function ques(){const q=Q.qs[Q.i];list=[];show(`<p>${B('टेस्ट छोड़ें',()=>confirm('टेस्ट छोड़ दें?')&&exit())} <b id="tm"></b> | ${Q.i+1}/${Q.qs.length} | सही ${Q.score}</p><div class="box">${e(q.q)}</div>${q.o.map((t,i)=>`<button class="o" data-o="${i}">${'ABCD'[i]}. ${e(t)}</button>`).join('')}<div id="fb"></div>`);tick();
+const os=m.querySelectorAll('[data-o]');os.forEach(b=>b.onclick=()=>{const c=+b.dataset.o,ok=c===q.ans;os.forEach(x=>x.disabled=true);os[q.ans].classList.add('ok');if(ok)Q.score++;else{b.classList.add('no');Q.wrong.push(q)}
+list=[];$('fb').innerHTML=`<div class="box">${ok?'✔ सही':'✘ गलत। सही उत्तर: '+'ABCD'[q.ans]+'. '+e(q.o[q.ans])}${q.exp?'\n'+e(q.exp):''}</div>${B(Q.i+1<Q.qs.length?'अगला प्रश्न':'परिणाम देखें',()=>++Q.i<Q.qs.length?ques():result(),'p')}`;$('fb').querySelector('button').onclick=list[0]})}
+function exit(){document.fullscreenElement&&document.exitFullscreen();home()}
+function result(){clearInterval(T);const n=Q.qs.length,p=Math.round(Q.score*100/n),{title,wrong,score,retry}=Q;
+if(!retry){board.push({name:user.name,cls:user.cls,test:title,pct:p});sort()}document.body.classList.remove('quiz');ticker();list=[];
+show(`<h2>परिणाम: ${score}/${n} (${p}%)</h2>${p>=80?'<div class="box p">🏆 बधाई हो! आप टॉपर हैं!</div>':p<40?'<div class="box">बधाई हो आप नीचे से Top किये है</div>':''}${wrong.length?B('गलत प्रश्नों का अभ्यास ('+wrong.length+')',()=>start(title,wrong,true),'p'):''} ${B('होम',exit)} ${B('लीडरबोर्ड',leader)}`)}
+function sort(){board.sort((a,b)=>b.pct-a.pct);board=board.slice(0,100);put('gb',board)}
+const rows=()=>board.map((r,i)=>`<tr><td>${i+1}</td><td>${e(r.name)}<br><small>${e(r.test)}</small></td><td>${r.pct}%</td>${isAdmin?'<td>'+B('बदलें',()=>entry(i))+B('हटाएँ',()=>{board.splice(i,1);sort();panel()})+'</td>':''}</tr>`).join('');
+function leader(){list=[];show(back()+`<h2>लीडरबोर्ड</h2><table>${rows()||'<tr><td>अभी कोई परिणाम नहीं</td></tr>'}</table>`)}
+async function admin(){if(Q&&document.body.classList.contains('quiz'))return;if(!isAdmin){const p=prompt('एडमिन पासवर्ड');if(!p)return;const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p)))].map(x=>x.toString(16).padStart(2,'0')).join('');if(h!==HASH)return alert('गलत पासवर्ड');isAdmin=true}panel()}
+function entry(i){const r=board[i]||{},n=prompt('नाम',r.name||'');if(!n)return;const p=+prompt('प्रतिशत (0-100)',r.pct??'');if(!(p>=0&&p<=100))return;board[i??board.length]={...r,name:n,pct:p,test:r.test||'मैनुअल'};sort();panel()}
+function save(file,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=file;a.click()}
+const commit=()=>put('gd',D);
+function panel(){list=[];ticker();show(back()+`<h2>एडमिन</h2>टाइमर (मिनट)<input id="t" type="number" value="${D.timer}">टिकर<input id="x" value="${e(D.ticker)}">${B('सेव',()=>{D.timer=+$('t').value||45;D.ticker=$('x').value;commit();panel()},'p')} ${B('questions-data.js डाउनलोड',()=>save('questions-data.js','window.GYANALAYA_QUIZ_DATA='+JSON.stringify({...D,ver:Date.now()})+';'))}
+<h3>प्रश्न</h3>${B('Objective प्रश्न',objAdmin)} ${B('Subjective प्रश्न',subAdmin)}<h3>लीडरबोर्ड</h3>${B('नई एंट्री',()=>entry())} ${B('JSON एक्सपोर्ट',()=>save('leaderboard.json',JSON.stringify(board)))} ${B('रीसेट',()=>confirm('सब हटाएँ?')&&(board=[],sort(),panel()))}<table>${rows()}</table>`)}
+function objAdmin(si=0,qi=-1){const s=D.sets[si],q=s.q[qi]||{q:'',o:['','','',''],ans:0,exp:''};list=[];
+show(B('← एडमिन',panel)+`<select id="s">${D.sets.map((x,i)=>`<option value="${i}" ${i==si?'selected':''}>${e('Class '+x.cls+' '+x.sub+' '+x.title)}`).join('')}</select><select id="n"><option value="-1">+ नया प्रश्न${s.q.map((x,i)=>`<option value="${i}" ${i==qi?'selected':''}>${i+1}. ${e(x.q.slice(0,50))}`).join('')}</select><textarea id="q" placeholder="प्रश्न">${e(q.q)}</textarea>${q.o.map((t,i)=>`<input id="o${i}" placeholder="विकल्प ${'ABCD'[i]}" value="${e(t)}">`).join('')}सही विकल्प<select id="a">${[...'ABCD'].map((c,i)=>`<option value="${i}" ${i==q.ans?'selected':''}>${c}`).join('')}</select><textarea id="x" placeholder="व्याख्या">${e(q.exp)}</textarea>
+${B('सेव',()=>{const v={q:$('q').value.trim(),o:[0,1,2,3].map(i=>$('o'+i).value.trim()),ans:+$('a').value,exp:$('x').value};if(!v.q||v.o.some(t=>!t))return alert('सभी खाने भरें');s.q[qi<0?s.q.length:qi]=v;commit();objAdmin(si)},'p')} ${B('हटाएँ',()=>{if(qi>=0&&confirm('हटाएँ?')){s.q.splice(qi,1);commit();objAdmin(si)}})}
+<h3>नया सेट (किसी भी कक्षा के लिए)</h3>${B('सेट बनाएँ',()=>{const c=prompt('कक्षा',12),u=c&&prompt('विषय'),t=u&&prompt('सेट का नाम');if(!t)return;D.sets.push({id:'u'+Date.now(),cls:c,sec:'sets',sub:u,title:t,q:[]});commit();objAdmin(D.sets.length-1)})}`);
+$('s').onchange=()=>objAdmin(+$('s').value);$('n').onchange=()=>objAdmin(si,+$('n').value)}
+function subAdmin(i=-1){const x=D.subj[i]||{ch:'',q:'',a:''};list=[];show(B('← एडमिन',panel)+`<select id="n"><option value="-1">+ नया${D.subj.map((y,j)=>`<option value="${j}" ${j==i?'selected':''}>${e(y.q.slice(0,60))}`).join('')}</select><input id="c" placeholder="अध्याय" value="${e(x.ch)}"><textarea id="q" placeholder="प्रश्न">${e(x.q)}</textarea><textarea id="a" placeholder="उत्तर">${e(x.a)}</textarea>${B('सेव',()=>{if(!$('q').value||!$('c').value)return;D.subj[i<0?D.subj.length:i]={ch:$('c').value,q:$('q').value,a:$('a').value};commit();subAdmin()},'p')} ${B('हटाएँ',()=>{if(i>=0){D.subj.splice(i,1);commit();subAdmin()}})}`);$('n').onchange=()=>subAdmin(+$('n').value)}
+home();
+</script></body></html>
