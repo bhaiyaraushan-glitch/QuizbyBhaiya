@@ -9,7 +9,7 @@
  * 4. `adminEmail` में वह Email लिखें जिसे आपने Firebase Authentication में Admin बनाया है।
  * 5. `rules.json` को Firebase Console -> Realtime Database -> Rules में पेस्ट करके Publish करें।
  * 6. एडमिन पैनल का SHA-256 पासवर्ड हैश बदलने के लिए एडमिन पैनल -> सेटिंग्स -> "SHA-256 हैश बनाएँ" का उपयोग करें।
- *    
+ *    डिफ़ॉल्ट पासवर्ड: Gyanalaya@2026
  */
 window.QUIZBYBHAIYA_CONFIG = {
   appName: "QuizbyBhaiya",
@@ -28,19 +28,19 @@ window.QUIZBYBHAIYA_CONFIG = {
   useCustomPasswordHash: false,
 
   // Firebase Email/Password Admin Email (rules.json में भी यही Email भरें)
-  adminEmail: "YOUR_ADMIN_EMAIL@example.com",
+  adminEmail: "modiraushan16gb@gmail.com",
 
   // Firebase Realtime Database Configuration (यहाँ अपनी Firebase values भरें)
-  firebaseEnabled: false,
+  firebaseEnabled: true,
   firebaseConfig: {
-    apiKey: "YOUR_FIREBASE_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-    appId: "YOUR_FIREBASE_APP_ID"
-  },
+    apiKey: "AIzaSyCuwsVWbNUJDRkm_0yd7k0KBpTYZo7vkSE",
+  authDomain: "quizbybhaiya.firebaseapp.com",
+  databaseURL: "https://quizbybhaiya-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "quizbybhaiya",
+  storageBucket: "quizbybhaiya.firebasestorage.app",
+  messagingSenderId: "111150892398",
+  appId: "1:111150892398:web:17f3e0c03077f0adaaad7f",
+  measurementId: "G-BLV15XSB6Q" ,
 
   // डिफ़ॉल्ट टेस्ट सेटिंग्स (Admin Panel से भी बदली जा सकती हैं)
   defaults: {
