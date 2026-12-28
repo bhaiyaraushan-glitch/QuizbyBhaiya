@@ -23,7 +23,7 @@ window.QUIZBYBHAIYA_CONFIG = {
   adminPasswordSha256: "0eb5051361fb0b18b253ed7884df46ec8aba5a39b18556908c1449c830285528",
 
   // Firebase Email/Password Admin Email (rules.json में भी यही Email भरें)
-  adminEmail: "modiraushan16@gmail.com",
+  adminEmail: "modiraushan16gb@gmail.com",
 
   // Firebase Realtime Database Configuration (जुड़ा हुआ है!)
   firebaseEnabled: true,
