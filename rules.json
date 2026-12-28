@@ -1,4 +1,0 @@
-{"rules":{
-"cfg":{".read":true,".write":"auth != null && auth.token.email === 'APNA_EMAIL@gmail.com'"},
-"board":{".read":true,"$id":{".write":"(!data.exists() && newData.exists()) || (auth != null && auth.token.email === 'APNA_EMAIL@gmail.com')",".validate":"newData.child('name').isString() && newData.child('name').val().length < 40 && newData.child('pct').isNumber() && newData.child('pct').val() <= 100"}}
-}}
