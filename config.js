@@ -9,7 +9,7 @@
  * 4. `adminEmail` में वह Email लिखें जिसे आपने Firebase Authentication में Admin बनाया है।
  * 5. `rules.json` को Firebase Console -> Realtime Database -> Rules में पेस्ट करके Publish करें।
  * 6. एडमिन पैनल का SHA-256 पासवर्ड हैश बदलने के लिए एडमिन पैनल -> सेटिंग्स -> "SHA-256 हैश बनाएँ" का उपयोग करें।
- *    डिफ़ॉल्ट पासवर्ड: Gyanalaya@2026
+ *    
  */
 window.QUIZBYBHAIYA_CONFIG = {
   appName: "QuizbyBhaiya",
