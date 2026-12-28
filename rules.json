@@ -5,54 +5,54 @@
     "quizbybhaiya": {
       "settings": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "ticker": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "notice": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "homeBanner": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "testAd": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "hiddenSections": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "customSections": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "customQuestions": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "questionOverrides": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "bankOverrides": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'"
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'"
       },
       "leaderboard": {
         ".read": true,
-        ".write": "auth != null && auth.token.email == 'modiraushan16@gmail.com'",
+        ".write": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'",
         "$entryId": {
-          ".write": "(auth != null && auth.token.email == 'modiraushan16@gmail.com') || (!data.exists() && newData.hasChildren(['name', 'phone', 'score', 'total', 'pct', 'quizTitle', 'ts']))",
+          ".write": "(auth != null && auth.token.email == 'modiraushan16gb@gmail.com') || (!data.exists() && newData.hasChildren(['name', 'phone', 'score', 'total', 'pct', 'quizTitle', 'ts']))",
           ".validate": "newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 60 && newData.child('phone').isString() && newData.child('phone').val().matches(/^[0-9]{10}$/) && newData.child('score').isNumber() && newData.child('total').isNumber() && newData.child('total').val() > 0 && newData.child('pct').isNumber()"
         }
       },
       "students": {
-        ".read": "auth != null && auth.token.email == 'modiraushan16@gmail.com'",
+        ".read": "auth != null && auth.token.email == 'modiraushan16gb@gmail.com'",
         "$phone": {
           ".read": false,
           ".write": "$phone.matches(/^[0-9]{10}$/) && newData.hasChildren(['name', 'phone'])"
