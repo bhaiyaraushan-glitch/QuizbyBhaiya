@@ -19,6 +19,7 @@
     hiddenSections: "qbb_hidden_sections",
     customSections: "qbb_custom_sections",
     customQuestions: "qbb_custom_questions",
+    questionOverrides: "qbb_question_overrides",
     bankOverrides: "qbb_bank_overrides",
     adminHash: "qbb_admin_hash",
     activeTest: "qbb_active_test"
@@ -161,6 +162,10 @@
     adminUnlocked: false,
     adminBankSubject: "math",
     adminBankQuery: "",
+    adminObjSetId: "mp2027_math",
+    adminObjQuery: "",
+    adminObjFilter: "all", // all | edited | deleted
+    activeClassId: "class10",
     user: lsGet(LS.user, null),
     bookmarks: lsGet(LS.bookmarks, []),
     history: lsGet(LS.history, []),
@@ -178,7 +183,8 @@
     leaderboard: lsGet(LS.leaderboard, []),
     hiddenSections: lsGet(LS.hiddenSections, {}),
     customSections: lsGet(LS.customSections, []),
-    customQuestions: lsGet(LS.customQuestions, {}), // targetSetId -> [ {q, o:[...], a, exp} ]
+    customQuestions: lsGet(LS.customQuestions, {}), // targetSetId -> [ {q, o:[...], a} ]
+    questionOverrides: lsGet(LS.questionOverrides, { edited: {}, deleted: {} }),
     bankOverrides: lsGet(LS.bankOverrides, { edited: {}, deleted: {}, added: {} }),
     test: null
   };
@@ -207,7 +213,13 @@
         const val = snap.val();
         if (val !== null && val !== undefined) handler(val);
       });
-      bind("settings", val => { state.settings = Object.assign({}, state.settings, val); lsSet(LS.settings, state.settings); });
+      bind("settings", val => {
+        state.settings = Object.assign({}, state.settings, val);
+        lsSet(LS.settings, state.settings);
+        applyHomeDesign();
+        updateTickerUI();
+        if (state.view === "home") renderView();
+      });
       bind("ticker", val => { state.ticker = String(val); lsSet(LS.ticker, state.ticker); updateTickerUI(); });
       bind("notice", val => { state.notice = String(val); lsSet(LS.notice, state.notice); if (state.view === "home") renderView(); });
       bind("homeBanner", val => { state.homeBanner = val; lsSet(LS.homeBanner, val); if (state.view === "home") renderView(); });
@@ -215,6 +227,13 @@
       bind("hiddenSections", val => { state.hiddenSections = val || {}; lsSet(LS.hiddenSections, state.hiddenSections); if (state.view === "home") renderView(); });
       bind("customSections", val => { state.customSections = Array.isArray(val) ? val : Object.values(val || {}); lsSet(LS.customSections, state.customSections); if (state.view === "home") renderView(); });
       bind("customQuestions", val => { state.customQuestions = val || {}; lsSet(LS.customQuestions, state.customQuestions); });
+      bind("questionOverrides", val => {
+        state.questionOverrides = {
+          edited: (val && val.edited) || {},
+          deleted: (val && val.deleted) || {}
+        };
+        lsSet(LS.questionOverrides, state.questionOverrides);
+      });
       bind("bankOverrides", val => {
         state.bankOverrides = {
           edited: (val && val.edited) || {},
@@ -311,9 +330,102 @@
     ];
   }
 
-  function getMergedQuestions(setId, baseArr) {
+  function getClasses() {
+    const base = [{ id: "class10", name: "Class 10", icon: "🎓", isDefault: true }];
+    const extra = state.settings && Array.isArray(state.settings.classes) ? state.settings.classes : [];
+    const seen = new Set(["class10"]);
+    const out = base.slice();
+    for (const c of extra) {
+      if (c && c.id && c.name && !seen.has(c.id)) {
+        seen.add(c.id);
+        out.push({ id: String(c.id), name: String(c.name), icon: c.icon || "📚", isDefault: false });
+      }
+    }
+    return out;
+  }
+
+  function getHomeDesign() {
+    const d = (state.settings && state.settings.homeDesign) || {};
+    return {
+      showTicker: d.showTicker !== false,
+      showNotice: d.showNotice !== false,
+      showBanner: d.showBanner !== false,
+      showQuick: d.showQuick !== false,
+      showFooter: d.showFooter !== false,
+      layout: d.layout === "list" ? "list" : "grid",
+      accent: d.accent || "default",
+      heroTitle: d.heroTitle || "ज्ञानालय • Class 10 Mission Board",
+      heroSubtitle: d.heroSubtitle || "by Raushan Bhaiya • रोज़ाना टेस्ट दें और अपनी तैयारी पक्की करें"
+    };
+  }
+
+  function applyHomeDesign() {
+    const hd = getHomeDesign();
+    if (hd.accent && hd.accent !== "default") document.documentElement.setAttribute("data-accent", hd.accent);
+    else document.documentElement.removeAttribute("data-accent");
+    const tb = document.getElementById("tickerBar");
+    if (tb) tb.classList.toggle("hidden", !hd.showTicker);
+  }
+
+  function getMergedQuestions(setId, baseArr, includeDeleted = false) {
+    const edited = (state.questionOverrides && state.questionOverrides.edited) || {};
+    const deleted = (state.questionOverrides && state.questionOverrides.deleted) || {};
     const added = Array.isArray(state.customQuestions[setId]) ? state.customQuestions[setId] : [];
-    return (baseArr || []).concat(added);
+    const out = [];
+
+    (baseArr || []).forEach((q, idx) => {
+      const qKey = `${setId}__${idx}`;
+      const isDel = !!deleted[qKey];
+      if (isDel && !includeDeleted) return;
+      const ov = edited[qKey];
+      const item = ov
+        ? { q: ov.q, o: (ov.o || q.o || ["","","",""]).slice(0, 4), a: Number(ov.a), exp: "" }
+        : { q: q.q, o: (q.o || ["","","",""]).slice(0, 4), a: Number(q.a), exp: "" };
+      if (includeDeleted) {
+        item._qKey = qKey;
+        item._source = "base";
+        item._edited = !!ov;
+        item._deleted = isDel;
+        item._num = idx + 1;
+      }
+      out.push(item);
+    });
+
+    added.forEach((q, cIdx) => {
+      const qKey = `${setId}__c${cIdx}`;
+      const isDel = !!deleted[qKey];
+      if (isDel && !includeDeleted) return;
+      const ov = edited[qKey];
+      const item = ov
+        ? { q: ov.q, o: (ov.o || q.o || ["","","",""]).slice(0, 4), a: Number(ov.a), exp: "" }
+        : { q: q.q, o: (q.o || ["","","",""]).slice(0, 4), a: Number(q.a), exp: "" };
+      if (includeDeleted) {
+        item._qKey = qKey;
+        item._source = "added";
+        item._edited = !!ov;
+        item._deleted = isDel;
+        item._num = (baseArr ? baseArr.length : 0) + cIdx + 1;
+      }
+      out.push(item);
+    });
+
+    return out;
+  }
+
+  function getRawSetBase(setId) {
+    for (const sub of Object.keys(RAW_DATA.sittings || {})) {
+      const found = (RAW_DATA.sittings[sub] || []).find(s => s.id === setId);
+      if (found) return { id: found.id, title: found.title, base: found.questions || [] };
+    }
+    const mc = (RAW_DATA.mathChapters || []).find(c => c.id === setId);
+    if (mc) return { id: mc.id, title: mc.title, base: mc.questions || [] };
+    const vy = (RAW_DATA.vyakaran || []).find(c => c.id === setId);
+    if (vy) return { id: vy.id, title: vy.title, base: vy.questions || [] };
+    const mp = (RAW_DATA.modelPapers2027 || []).find(c => c.id === setId);
+    if (mp) return { id: mp.id, title: mp.title, base: mp.questions || [] };
+    const cs = (state.customSections || []).find(c => c.id === setId);
+    if (cs) return { id: cs.id, title: cs.title, base: cs.questions || [] };
+    return { id: setId, title: setId, base: [] };
   }
 
   function getSetById(setId) {
@@ -436,159 +548,191 @@
 
   function renderHome(root) {
     const h = state.hiddenSections || {};
+    const hd = getHomeDesign();
+    const classes = getClasses();
+    if (!classes.some(c => c.id === state.activeClassId)) state.activeClassId = "class10";
+    const isClass10 = state.activeClassId === "class10";
+    const gridCls = hd.layout === "list" ? "card-grid list-mode" : "card-grid";
+
     const bannerLink = safeUrl(state.homeBanner && state.homeBanner.link) || "#";
     const bannerImg = safeUrl(state.homeBanner && state.homeBanner.img);
     const bannerCap = (state.homeBanner && state.homeBanner.caption) || "";
 
     let html = "";
 
+    // Class Switcher (only shown if Admin added other classes!)
+    if (classes.length > 1) {
+      html += `<div class="class-switcher">`;
+      for (const c of classes) {
+        html += `<button class="class-pill ${c.id === state.activeClassId ? "active" : ""}" data-switch-class="${esc(c.id)}">${esc(c.icon || "🎓")} ${esc(c.name)}</button>`;
+      }
+      html += `</div>`;
+    }
+
     // Notice Bar
-    if (state.notice && state.notice.trim()) {
+    if (hd.showNotice && state.notice && state.notice.trim()) {
       html += `<div class="notice-bar"><strong>📢 नोटिस:</strong><span>${esc(state.notice)}</span></div>`;
     }
 
     // Home Banner
-    if (bannerImg) {
-      html += `<a class="home-banner" href="${esc(bannerLink)}" ${bannerLink !== "#" ? 'target="_blank" rel="noopener"' : ""}>
-        <img src="${esc(bannerImg)}" alt="ज्ञानालय बैनर" />
-        ${bannerCap ? `<div class="home-banner-cap">${esc(bannerCap)}</div>` : ""}
-      </a>`;
-    } else {
-      html += `<a class="home-banner" href="${esc(bannerLink)}" ${bannerLink !== "#" ? 'target="_blank" rel="noopener"' : ""}>
-        <div class="home-banner-fallback">
-          <div>
-            <h2>ज्ञानालय • Class 10 Mission Board</h2>
-            <p>by Raushan Bhaiya • रोज़ाना टेस्ट दें और अपनी तैयारी पक्की करें</p>
+    if (hd.showBanner) {
+      if (bannerImg) {
+        html += `<a class="home-banner" href="${esc(bannerLink)}" ${bannerLink !== "#" ? 'target="_blank" rel="noopener"' : ""}>
+          <img src="${esc(bannerImg)}" alt="ज्ञानालय बैनर" />
+          ${bannerCap ? `<div class="home-banner-cap">${esc(bannerCap)}</div>` : ""}
+        </a>`;
+      } else {
+        html += `<a class="home-banner" href="${esc(bannerLink)}" ${bannerLink !== "#" ? 'target="_blank" rel="noopener"' : ""}>
+          <div class="home-banner-fallback">
+            <div>
+              <h2>${esc(hd.heroTitle)}</h2>
+              <p>${esc(hd.heroSubtitle)}</p>
+            </div>
+            <span class="btn btn-dark btn-sm">▶ Join</span>
           </div>
-          <span class="btn btn-dark btn-sm">▶ Join</span>
-        </div>
-      </a>`;
+        </a>`;
+      }
     }
 
     // Quick Actions
-    html += `<div class="quick-grid">
-      <div class="quick-card" data-action="dailyQuiz"><span class="q-ico">⚡</span><span class="q-lbl">आज का क्विज़</span></div>
-      <div class="quick-card" data-nav="search"><span class="q-ico">🔍</span><span class="q-lbl">प्रश्न खोज</span></div>
-      <div class="quick-card" data-nav="bookmarks"><span class="q-ico">🔖</span><span class="q-lbl">बुकमार्क (${state.bookmarks.length})</span></div>
-      <div class="quick-card" data-nav="history"><span class="q-ico">📊</span><span class="q-lbl">रिज़ल्ट इतिहास</span></div>
-    </div>`;
+    if (hd.showQuick) {
+      html += `<div class="quick-grid">
+        <div class="quick-card" data-action="dailyQuiz"><span class="q-ico">⚡</span><span class="q-lbl">आज का क्विज़</span></div>
+        <div class="quick-card" data-nav="search"><span class="q-ico">🔍</span><span class="q-lbl">प्रश्न खोज</span></div>
+        <div class="quick-card" data-nav="bookmarks"><span class="q-ico">🔖</span><span class="q-lbl">बुकमार्क (${state.bookmarks.length})</span></div>
+        <div class="quick-card" data-nav="history"><span class="q-ico">📊</span><span class="q-lbl">रिज़ल्ट इतिहास</span></div>
+      </div>`;
+    }
 
-    // 0) मॉडल सेट 2027 (अलग सेक्शन — Home पर!)
-    if (!h["sec_model2027"] && Array.isArray(RAW_DATA.modelPapers2027) && RAW_DATA.modelPapers2027.length > 0) {
-      const mps = RAW_DATA.modelPapers2027.filter(m => !h[m.id]);
-      if (mps.length > 0) {
-        html += `<div class="sec-head"><h2>मॉडल सेट 2027 (Model Paper 2027)</h2><span class="sec-count">${mps.length} विषय</span></div>`;
-        html += `<div class="card-grid">`;
-        for (const mp of mps) {
-          const cnt = getMergedQuestions(mp.id, mp.questions).length;
-          html += `<div class="cat-card" data-start-set="${esc(mp.id)}">
-            <div class="cat-ico">${esc(mp.icon || "★")}</div>
-            <div class="cat-title">${esc(mp.title)}</div>
-            <div class="cat-sub">${esc(mp.subtitle || "मॉडल सेट 2027")}</div>
-            <div class="cat-meta">${cnt} प्रश्न • टेस्ट शुरू करें →</div>
+    if (isClass10) {
+      // 0) मॉडल सेट 2027 (अलग सेक्शन — Home पर!)
+      if (!h["sec_model2027"] && Array.isArray(RAW_DATA.modelPapers2027) && RAW_DATA.modelPapers2027.length > 0) {
+        const mps = RAW_DATA.modelPapers2027.filter(m => !h[m.id]);
+        if (mps.length > 0) {
+          html += `<div class="sec-head"><h2>मॉडल सेट 2027 (Model Paper 2027)</h2><span class="sec-count">${mps.length} विषय</span></div>`;
+          html += `<div class="${gridCls}">`;
+          for (const mp of mps) {
+            const cnt = getMergedQuestions(mp.id, mp.questions).length;
+            html += `<div class="cat-card" data-start-set="${esc(mp.id)}">
+              <div class="cat-ico">${esc(mp.icon || "★")}</div>
+              <div class="cat-body"><div class="cat-title">${esc(mp.title)}</div><div class="cat-sub">${esc(mp.subtitle || "मॉडल सेट 2027")}</div></div>
+              <div class="cat-meta">${cnt} प्रश्न →</div>
+            </div>`;
+          }
+          html += `</div>`;
+        }
+      }
+
+      // 1) विषयवार सिटींग सेट (NO "2020–2026" in card subtitles!)
+      if (!h["sec_sittings"]) {
+        const subs = getSittingSubjects().filter(s => !h["sub_" + s.id]);
+        html += `<div class="sec-head"><h2>विषयवार सिटींग सेट</h2><span class="sec-count">${subs.length} विषय</span></div>`;
+        html += `<div class="${gridCls}">`;
+        for (const s of subs) {
+          const sets = (RAW_DATA.sittings && RAW_DATA.sittings[s.id]) || [];
+          const totalQ = sets.reduce((sum, st) => sum + getMergedQuestions(st.id, st.questions).length, 0);
+          html += `<div class="cat-card" data-open-subject="${esc(s.id)}">
+            <div class="cat-ico">${esc(s.icon || "📚")}</div>
+            <div class="cat-body"><div class="cat-title">${esc(s.label)}</div><div class="cat-sub">${esc(s.en)} • प्रथम एवं द्वितीय पाली</div></div>
+            <div class="cat-meta">${sets.length} सेट • ${totalQ} प्रश्न →</div>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+
+      // 2) MATH 10TH NCERT OBJECTIVE (14 अध्याय)
+      if (!h["sec_math_ncert"]) {
+        const chs = (RAW_DATA.mathChapters || []).filter(c => !h[c.id]);
+        html += `<div class="sec-head"><h2>MATH 10TH NCERT OBJECTIVE</h2><span class="sec-count">${chs.length} अध्याय</span></div>`;
+        html += `<div class="${gridCls}">`;
+        for (const c of chs) {
+          const cnt = getMergedQuestions(c.id, c.questions).length;
+          html += `<div class="cat-card" data-start-set="${esc(c.id)}">
+            <div class="cat-ico">${esc(c.num)}</div>
+            <div class="cat-body"><div class="cat-title">${esc(c.title)}</div><div class="cat-sub">${esc(c.subtitle || "NCERT Objective")}</div></div>
+            <div class="cat-meta">${cnt} प्रश्न →</div>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+
+      // 3) हिंदी व्याकरण (9 टॉपिक)
+      if (!h["sec_vyakaran"]) {
+        const topics = (RAW_DATA.vyakaran || []).filter(t => !h[t.id]);
+        html += `<div class="sec-head"><h2>हिंदी व्याकरण</h2><span class="sec-count">${topics.length} टॉपिक</span></div>`;
+        html += `<div class="${gridCls}">`;
+        for (const t of topics) {
+          const cnt = getMergedQuestions(t.id, t.questions).length;
+          html += `<div class="cat-card" data-start-set="${esc(t.id)}">
+            <div class="cat-ico">अ</div>
+            <div class="cat-body"><div class="cat-title">${esc(t.title)}</div><div class="cat-sub">${esc(t.subtitle || "व्याकरण अभ्यास")}</div></div>
+            <div class="cat-meta">${cnt} प्रश्न →</div>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+
+      // 4) Question Bank (Subjective)
+      if (!h["sec_bank"]) {
+        const bSubs = getBankSubjects().filter(s => !h["bank_" + s.id]);
+        html += `<div class="sec-head"><h2>Question Bank (Subjective)</h2><span class="sec-count">${bSubs.length} विषय</span></div>`;
+        html += `<div class="${gridCls}">`;
+        for (const s of bSubs) {
+          const cnt = getMergedBankItems(s.id).length;
+          html += `<div class="cat-card" data-open-bank="${esc(s.id)}">
+            <div class="cat-ico">📘</div>
+            <div class="cat-body"><div class="cat-title">${esc(s.label)}</div><div class="cat-sub">लघु एवं दीर्घ उत्तरीय प्रश्न</div></div>
+            <div class="cat-meta">${cnt} प्रश्न-उत्तर →</div>
           </div>`;
         }
         html += `</div>`;
       }
     }
 
-    // 1) विषयवार सिटींग सेट (NO "2020–2026" in card subtitles!)
-    if (!h["sec_sittings"]) {
-      const subs = getSittingSubjects().filter(s => !h["sub_" + s.id]);
-      html += `<div class="sec-head"><h2>विषयवार सिटींग सेट</h2><span class="sec-count">${subs.length} विषय</span></div>`;
-      html += `<div class="card-grid">`;
-      for (const s of subs) {
-        const sets = (RAW_DATA.sittings && RAW_DATA.sittings[s.id]) || [];
-        const totalQ = sets.reduce((sum, st) => sum + getMergedQuestions(st.id, st.questions).length, 0);
-        html += `<div class="cat-card" data-open-subject="${esc(s.id)}">
-          <div class="cat-ico">${esc(s.icon || "📚")}</div>
-          <div class="cat-title">${esc(s.label)}</div>
-          <div class="cat-sub">${esc(s.en)} • प्रथम एवं द्वितीय पाली</div>
-          <div class="cat-meta">${sets.length} सेट • ${totalQ} प्रश्न →</div>
-        </div>`;
-      }
-      html += `</div>`;
-    }
-
-    // 2) MATH 10TH NCERT OBJECTIVE (14 अध्याय)
-    if (!h["sec_math_ncert"]) {
-      const chs = (RAW_DATA.mathChapters || []).filter(c => !h[c.id]);
-      html += `<div class="sec-head"><h2>MATH 10TH NCERT OBJECTIVE</h2><span class="sec-count">${chs.length} अध्याय</span></div>`;
-      html += `<div class="card-grid">`;
-      for (const c of chs) {
-        const cnt = getMergedQuestions(c.id, c.questions).length;
-        html += `<div class="cat-card" data-start-set="${esc(c.id)}">
-          <div class="cat-ico">${esc(c.num)}</div>
-          <div class="cat-title">${esc(c.title)}</div>
-          <div class="cat-sub">${esc(c.subtitle || "NCERT Objective")}</div>
-          <div class="cat-meta">${cnt} प्रश्न • टेस्ट शुरू करें →</div>
-        </div>`;
-      }
-      html += `</div>`;
-    }
-
-    // 3) हिंदी व्याकरण (9 टॉपिक)
-    if (!h["sec_vyakaran"]) {
-      const topics = (RAW_DATA.vyakaran || []).filter(t => !h[t.id]);
-      html += `<div class="sec-head"><h2>हिंदी व्याकरण</h2><span class="sec-count">${topics.length} टॉपिक</span></div>`;
-      html += `<div class="card-grid">`;
-      for (const t of topics) {
-        const cnt = getMergedQuestions(t.id, t.questions).length;
-        html += `<div class="cat-card" data-start-set="${esc(t.id)}">
-          <div class="cat-ico">अ</div>
-          <div class="cat-title">${esc(t.title)}</div>
-          <div class="cat-sub">${esc(t.subtitle || "व्याकरण अभ्यास")}</div>
-          <div class="cat-meta">${cnt} प्रश्न • टेस्ट शुरू करें →</div>
-        </div>`;
-      }
-      html += `</div>`;
-    }
-
-    // 4) Question Bank (Subjective)
-    if (!h["sec_bank"]) {
-      const bSubs = getBankSubjects().filter(s => !h["bank_" + s.id]);
-      html += `<div class="sec-head"><h2>Question Bank (Subjective)</h2><span class="sec-count">${bSubs.length} विषय</span></div>`;
-      html += `<div class="card-grid">`;
-      for (const s of bSubs) {
-        const cnt = getMergedBankItems(s.id).length;
-        html += `<div class="cat-card" data-open-bank="${esc(s.id)}">
-          <div class="cat-ico">📘</div>
-          <div class="cat-title">${esc(s.label)}</div>
-          <div class="cat-sub">लघु एवं दीर्घ उत्तरीय प्रश्न</div>
-          <div class="cat-meta">${cnt} प्रश्न-उत्तर →</div>
-        </div>`;
-      }
-      html += `</div>`;
-    }
-
-    // 5) Custom Sections (created by Admin)
-    const visibleCustom = (state.customSections || []).filter(cs => !h[cs.id]);
+    // 5) Custom Sections for active Class (created by Admin!)
+    const activeClassObj = classes.find(c => c.id === state.activeClassId) || classes[0];
+    const visibleCustom = (state.customSections || []).filter(cs => {
+      if (h[cs.id]) return false;
+      const cid = cs.classId || "class10";
+      return cid === state.activeClassId;
+    });
     if (visibleCustom.length > 0) {
-      html += `<div class="sec-head"><h2>विशेष अभ्यास सेट</h2><span class="sec-count">${visibleCustom.length}</span></div>`;
-      html += `<div class="card-grid">`;
+      html += `<div class="sec-head"><h2>${isClass10 ? "विशेष अभ्यास सेट" : esc(activeClassObj.name) + " — अभ्यास सेट"}</h2><span class="sec-count">${visibleCustom.length}</span></div>`;
+      html += `<div class="${gridCls}">`;
       for (const cs of visibleCustom) {
         const cnt = getMergedQuestions(cs.id, cs.questions || []).length;
         html += `<div class="cat-card" data-start-set="${esc(cs.id)}">
-          <div class="cat-ico">★</div>
-          <div class="cat-title">${esc(cs.title)}</div>
-          <div class="cat-sub">${esc(cs.subtitle || "विशेष क्विज़ सेट")}</div>
-          <div class="cat-meta">${cnt} प्रश्न • टेस्ट शुरू करें →</div>
+          <div class="cat-ico">${esc(cs.icon || "★")}</div>
+          <div class="cat-body"><div class="cat-title">${esc(cs.title)}</div><div class="cat-sub">${esc(cs.subtitle || "विशेष क्विज़ सेट")}</div></div>
+          <div class="cat-meta">${cnt} प्रश्न →</div>
         </div>`;
       }
       html += `</div>`;
+    } else if (!isClass10) {
+      html += `<div class="panel-card" style="text-align:center;margin-top:14px;">
+        <p style="color:var(--text-muted);font-size:0.9rem;">${esc(activeClassObj.name)} में अभी कोई सेक्शन/प्रश्न नहीं जोड़ा गया है।<br/>एडमिन पैनल → <strong>वर्ग व सेक्शन</strong> से इस वर्ग के सेट जोड़ें।</p>
+      </div>`;
     }
 
-    html += `<div class="footer-info">
-      <strong>ज्ञानालय</strong> • QuizbyBhaiya (by Raushan Bhaiya)<br/>
-      <a href="https://instagram.com/bhaiya_raushan" target="_blank" rel="noopener">Instagram: @bhaiya_raushan</a> •
-      <a href="https://youtube.com/@MidnightStudyy" target="_blank" rel="noopener">YouTube: @MidnightStudyy</a>
-    </div>`;
+    if (hd.showFooter) {
+      html += `<div class="footer-info">
+        <strong>ज्ञानालय</strong> • QuizbyBhaiya (by Raushan Bhaiya)<br/>
+        <a href="https://instagram.com/bhaiya_raushan" target="_blank" rel="noopener">Instagram: @bhaiya_raushan</a> •
+        <a href="https://youtube.com/@MidnightStudyy" target="_blank" rel="noopener">YouTube: @MidnightStudyy</a>
+      </div>`;
+    }
 
     root.innerHTML = html;
     bindHomeEvents(root);
   }
 
   function bindHomeEvents(root) {
+    root.querySelectorAll("[data-switch-class]").forEach(el => {
+      el.addEventListener("click", () => {
+        state.activeClassId = el.dataset.switchClass;
+        renderHome(root);
+      });
+    });
     root.querySelectorAll("[data-open-subject]").forEach(el => {
       el.addEventListener("click", () => navigate("sittingList", { subject: el.dataset.openSubject }));
     });
@@ -1040,7 +1184,7 @@
         <span class="test-ad-tag">AD</span>
         ${adImg
           ? `<img src="${esc(adImg)}" alt="विज्ञापन" />`
-          : `<div style="padding:8px;font-size:0.75rem;font-weight:800;line-height:1.3;">🎓<br/>${esc(adLbl)}<br/><span style="color:var(--red-bright);font-size:0.65rem;">@bhaiya_raushan</span></div>`}
+          : `<div class="ad-fallback-txt">🎓<br/>${esc(adLbl)}<span class="ad-handle">@bhaiya_raushan</span></div>`}
       </a>
       <div class="test-ad-side">
         <strong>${esc(adLbl)}</strong>
@@ -1367,13 +1511,15 @@
     const ov = document.getElementById("adminOverlay");
     const tabs = [
       { id: "dashboard",   label: "📊 डैशबोर्ड" },
+      { id: "objedit",     label: "✏️ Objective एडिट/डिलीट" },
+      { id: "questions",   label: "➕ प्रश्न / अपलोड" },
+      { id: "sections",    label: "🗂 वर्ग व सेक्शन" },
+      { id: "design",      label: "🎨 होम पेज डिज़ाइन" },
+      { id: "bank",        label: "📘 Q.Bank एडिट/डिलीट" },
       { id: "settings",    label: "⏱ टेस्ट सेटिंग्स" },
       { id: "ticker",      label: "📢 टिकर और नोटिस" },
       { id: "banners",     label: "🖼 बैनर व विज्ञापन" },
       { id: "leaderboard", label: "🏆 लीडरबोर्ड" },
-      { id: "questions",   label: "➕ प्रश्न / अपलोड" },
-      { id: "sections",    label: "🗂 सेक्शन प्रबंधन" },
-      { id: "bank",        label: "📘 Q.Bank एडिट/डिलीट" },
       { id: "export",      label: "💾 एक्सपोर्ट व सुरक्षा" }
     ];
 
@@ -1415,6 +1561,8 @@
     });
     switch (state.adminTab) {
       case "dashboard":   renderAdminDashboard(tabWrap); break;
+      case "objedit":     renderAdminObjectiveEdit(tabWrap); break;
+      case "design":      renderAdminHomeDesign(tabWrap); break;
       case "settings":    renderAdminSettings(tabWrap); break;
       case "ticker":      renderAdminTicker(tabWrap); break;
       case "banners":     renderAdminBanners(tabWrap); break;
@@ -1484,6 +1632,7 @@
       await fbSave("hiddenSections", state.hiddenSections);
       await fbSave("customSections", state.customSections);
       await fbSave("customQuestions", state.customQuestions);
+      await fbSave("questionOverrides", state.questionOverrides);
       await fbSave("bankOverrides", state.bankOverrides);
       if (state.leaderboard.length) await fbSave("leaderboard", lbObj);
       reportSave(r1, "सभी लोकल डेटा");
@@ -1721,13 +1870,200 @@
     };
   }
 
+  function renderAdminObjectiveEdit(el) {
+    const targets = getAllSetTargets();
+    if (!targets.some(t => t.id === state.adminObjSetId) && targets.length) {
+      state.adminObjSetId = targets[0].id;
+    }
+    const rawInfo = getRawSetBase(state.adminObjSetId);
+    const items = getMergedQuestions(state.adminObjSetId, rawInfo.base, true);
+    const q = state.adminObjQuery.trim().toLowerCase();
+    const filtered = items.filter(it => {
+      if (state.adminObjFilter === "edited" && !it._edited) return false;
+      if (state.adminObjFilter === "deleted" && !it._deleted) return false;
+      if (q && !(String(it.q).toLowerCase().includes(q) || (it.o || []).some(o => String(o).toLowerCase().includes(q)) || String(it._num) === q)) return false;
+      return true;
+    }).slice(0, 80);
+
+    const editedCnt = items.filter(x => x._edited).length;
+    const delCnt = items.filter(x => x._deleted).length;
+
+    el.innerHTML = `<div class="panel-card">
+      <h3>✏️ Objective प्रश्न एडिट / डिलीट (${items.length} प्रश्न)</h3>
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">किसी भी सेट के गलत प्रश्न, चारों विकल्प या सही उत्तर को तुरंत सुधारें। हर बदलाव Firebase से सभी छात्रों के फ़ोन में तुरंत अपडेट होगा।</p>
+      <div class="grid-2" style="margin-bottom:10px;">
+        <select id="aoSetSel" class="select">${targets.map(t => `<option value="${esc(t.id)}" ${t.id === state.adminObjSetId ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select>
+        <input id="aoSearch" class="input" placeholder="प्रश्न नंबर या शब्द खोजें..." value="${esc(state.adminObjQuery)}" />
+      </div>
+      <div class="filter-pills">
+        <button class="fpill ${state.adminObjFilter === "all" ? "active" : ""}" data-aof="all">सभी (${items.length})</button>
+        <button class="fpill ${state.adminObjFilter === "edited" ? "active" : ""}" data-aof="edited">एडिटेड (${editedCnt})</button>
+        <button class="fpill ${state.adminObjFilter === "deleted" ? "active" : ""}" data-aof="deleted">डिलीटेड (${delCnt})</button>
+      </div>
+      ${filtered.map(it => {
+        const hasKey = it.a >= 0 && it.a <= 3;
+        const ansTxt = hasKey ? `(${OPT_LETTERS[it.a]}) ${it.o[it.a] || ""}` : "उत्तर-कुंजी सेट नहीं";
+        return `<div class="bank-card" style="${it._deleted ? "opacity:0.52;border-style:dashed;" : ""}">
+          <div class="bank-card-meta">
+            <span class="tag">#${it._num}</span>
+            <span class="tag tag-gray">${it._source === "base" ? "पुराना प्रश्न" : "नया जोड़ा हुआ"}</span>
+            ${it._edited ? `<span class="tag">एडिटेड</span>` : ""}
+            ${it._deleted ? `<span class="tag" style="background:#7f1d1d;color:#fff;">डिलीटेड</span>` : ""}
+          </div>
+          <div class="bank-q">${esc(it.q)}</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:4px;">
+            ${(it.o || []).map((opt, oi) => `<span style="margin-right:10px;${oi === it.a ? "color:var(--green);font-weight:700;" : ""}"><strong>(${OPT_LETTERS[oi]})</strong> ${esc(opt)}</span>`).join("")}
+          </div>
+          <div style="font-size:0.82rem;font-weight:700;color:${hasKey ? "var(--green)" : "var(--amber)"};margin-bottom:8px;">सही उत्तर: ${esc(ansTxt)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" data-ao-edit="${esc(it._qKey)}">✏️ एडिट / उत्तर बदलें</button>
+            ${it._deleted
+              ? `<button class="btn btn-success btn-sm" data-ao-restore="${esc(it._qKey)}">↩ रीस्टोर</button>`
+              : `<button class="btn btn-danger btn-sm" data-ao-del="${esc(it._qKey)}">🗑 डिलीट</button>`}
+            ${it._edited ? `<button class="btn btn-dark btn-sm" data-ao-reset="${esc(it._qKey)}">मूल रूप लाएँ</button>` : ""}
+          </div>
+        </div>`;
+      }).join("") || `<p style="color:var(--text-muted);">इस फ़िल्टर में कोई प्रश्न नहीं मिला।</p>`}
+    </div>`;
+
+    const saveQOv = async (label = "Objective प्रश्न") => {
+      lsSet(LS.questionOverrides, state.questionOverrides);
+      const res = await fbSave("questionOverrides", state.questionOverrides);
+      reportSave(res, label);
+    };
+
+    document.getElementById("aoSetSel").onchange = e => {
+      state.adminObjSetId = e.target.value; state.adminObjQuery = ""; state.adminObjFilter = "all"; renderAdminObjectiveEdit(el);
+    };
+    document.getElementById("aoSearch").addEventListener("input", e => {
+      state.adminObjQuery = e.target.value; renderAdminObjectiveEdit(el);
+    });
+    el.querySelectorAll("[data-aof]").forEach(b => {
+      b.onclick = () => { state.adminObjFilter = b.dataset.aof; renderAdminObjectiveEdit(el); };
+    });
+
+    el.querySelectorAll("[data-ao-edit]").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.aoEdit;
+        const item = items.find(x => x._qKey === key);
+        if (!item) return;
+        const curAns = (item.a >= 0 && item.a <= 3) ? item.a : 0;
+        showModal(`<h3>✏️ Objective प्रश्न सुधारें (#${item._num})</h3>
+          <div class="field"><label>प्रश्न</label><textarea id="aoeQ" class="textarea">${esc(item.q)}</textarea></div>
+          <div class="grid-2">
+            <div class="field"><label>विकल्प A</label><input id="aoeA" class="input" value="${esc((item.o && item.o[0]) || "")}" /></div>
+            <div class="field"><label>विकल्प B</label><input id="aoeB" class="input" value="${esc((item.o && item.o[1]) || "")}" /></div>
+            <div class="field"><label>विकल्प C</label><input id="aoeC" class="input" value="${esc((item.o && item.o[2]) || "")}" /></div>
+            <div class="field"><label>विकल्प D</label><input id="aoeD" class="input" value="${esc((item.o && item.o[3]) || "")}" /></div>
+          </div>
+          <div class="field"><label>सही विकल्प चुनें</label>
+            <select id="aoeAns" class="select">
+              <option value="0" ${curAns === 0 ? "selected" : ""}>(A) ${esc((item.o && item.o[0]) || "")}</option>
+              <option value="1" ${curAns === 1 ? "selected" : ""}>(B) ${esc((item.o && item.o[1]) || "")}</option>
+              <option value="2" ${curAns === 2 ? "selected" : ""}>(C) ${esc((item.o && item.o[2]) || "")}</option>
+              <option value="3" ${curAns === 3 ? "selected" : ""}>(D) ${esc((item.o && item.o[3]) || "")}</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn btn-outline btn-sm" id="closeModalBtn">रद्द</button>
+            <button class="btn btn-primary btn-sm" id="aoeSave">अपडेट करें</button>
+          </div>`);
+        document.getElementById("aoeSave").onclick = async () => {
+          const qTxt = document.getElementById("aoeQ").value.trim();
+          const opts = ["aoeA","aoeB","aoeC","aoeD"].map(id => document.getElementById(id).value.trim());
+          if (!qTxt) { toast("प्रश्न खाली नहीं हो सकता!"); return; }
+          if (!state.questionOverrides.edited) state.questionOverrides.edited = {};
+          state.questionOverrides.edited[key] = {
+            q: qTxt, o: opts, a: Number(document.getElementById("aoeAns").value)
+          };
+          await saveQOv("Objective प्रश्न सुधार");
+          closeModal();
+          renderAdminObjectiveEdit(el);
+        };
+      };
+    });
+
+    el.querySelectorAll("[data-ao-del]").forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm("यह प्रश्न छात्रों से हटाकर डिलीट करें?")) return;
+        if (!state.questionOverrides.deleted) state.questionOverrides.deleted = {};
+        state.questionOverrides.deleted[btn.dataset.aoDel] = true;
+        await saveQOv("Objective प्रश्न डिलीट");
+        renderAdminObjectiveEdit(el);
+      };
+    });
+    el.querySelectorAll("[data-ao-restore]").forEach(btn => {
+      btn.onclick = async () => {
+        if (state.questionOverrides.deleted) delete state.questionOverrides.deleted[btn.dataset.aoRestore];
+        await saveQOv("Objective प्रश्न रीस्टोर");
+        renderAdminObjectiveEdit(el);
+      };
+    });
+    el.querySelectorAll("[data-ao-reset]").forEach(btn => {
+      btn.onclick = async () => {
+        if (state.questionOverrides.edited) delete state.questionOverrides.edited[btn.dataset.aoReset];
+        await saveQOv("मूल प्रश्न वापस");
+        renderAdminObjectiveEdit(el);
+      };
+    });
+  }
+
+  function renderAdminHomeDesign(el) {
+    const hd = getHomeDesign();
+    el.innerHTML = `<div class="panel-card">
+      <h3>🎨 होम पेज डिज़ाइन कंट्रोल (सभी छात्रों को दिखेगा)</h3>
+      <div class="grid-2">
+        <div class="field"><label>कार्ड लेआउट</label>
+          <select id="hdLayout" class="select">
+            <option value="grid" ${hd.layout === "grid" ? "selected" : ""}>ग्रिड कार्ड (Grid)</option>
+            <option value="list" ${hd.layout === "list" ? "selected" : ""}>कॉम्पैक्ट लिस्ट (List)</option>
+          </select>
+        </div>
+        <div class="field"><label>काला-लाल-सफ़ेद थीम स्टाइल</label>
+          <select id="hdAccent" class="select">
+            <option value="default" ${hd.accent === "default" ? "selected" : ""}>क्लासिक लाल (Default)</option>
+            <option value="royal" ${hd.accent === "royal" ? "selected" : ""}>रॉयल रेड</option>
+            <option value="crimson" ${hd.accent === "crimson" ? "selected" : ""}>डार्क क्रिमसन</option>
+            <option value="highcontrast" ${hd.accent === "highcontrast" ? "selected" : ""}>हाई कॉन्ट्रास्ट व्हाइट बॉर्डर</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>हीरो बैनर शीर्षक (जब फ़ोटो न लगी हो)</label><input id="hdHeroTitle" class="input" value="${esc(hd.heroTitle)}" /></div>
+      <div class="field"><label>हीरो बैनर उप-शीर्षक</label><input id="hdHeroSub" class="input" value="${esc(hd.heroSubtitle)}" /></div>
+      <div class="toggle-row"><span><strong>टिकर पट्टी दिखाएँ</strong> (Top Ticker)</span><input id="hdTicker" type="checkbox" ${hd.showTicker ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--red);" /></div>
+      <div class="toggle-row"><span><strong>नोटिस बॉक्स दिखाएँ</strong> (Notice)</span><input id="hdNotice" type="checkbox" ${hd.showNotice ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--red);" /></div>
+      <div class="toggle-row"><span><strong>होम बैनर दिखाएँ</strong> (Banner)</span><input id="hdBanner" type="checkbox" ${hd.showBanner ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--red);" /></div>
+      <div class="toggle-row"><span><strong>क्विक बटन दिखाएँ</strong> (आज का क्विज़ / खोज / बुकमार्क / इतिहास)</span><input id="hdQuick" type="checkbox" ${hd.showQuick ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--red);" /></div>
+      <div class="toggle-row"><span><strong>फ़ूटर सोशल लिंक दिखाएँ</strong></span><input id="hdFooter" type="checkbox" ${hd.showFooter ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--red);" /></div>
+      <button class="btn btn-primary" id="hdSaveBtn" style="margin-top:14px;">डिज़ाइन सेव करें</button>
+    </div>`;
+
+    document.getElementById("hdSaveBtn").onclick = async () => {
+      state.settings.homeDesign = {
+        layout: document.getElementById("hdLayout").value,
+        accent: document.getElementById("hdAccent").value,
+        heroTitle: document.getElementById("hdHeroTitle").value.trim() || "ज्ञानालय • Class 10 Mission Board",
+        heroSubtitle: document.getElementById("hdHeroSub").value.trim() || "by Raushan Bhaiya",
+        showTicker: document.getElementById("hdTicker").checked,
+        showNotice: document.getElementById("hdNotice").checked,
+        showBanner: document.getElementById("hdBanner").checked,
+        showQuick: document.getElementById("hdQuick").checked,
+        showFooter: document.getElementById("hdFooter").checked
+      };
+      lsSet(LS.settings, state.settings);
+      applyHomeDesign();
+      const res = await fbSave("settings", state.settings);
+      reportSave(res, "होम पेज डिज़ाइन");
+    };
+  }
+
   function renderAdminQuestions(el) {
     const targets = getAllSetTargets();
     const optsHtml = targets.map(t => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join("");
     el.innerHTML = `
       <div class="panel-card">
         <h3>नया Objective प्रश्न जोड़ें</h3>
-        <div class="field"><label>लक्ष्य सेट / अध्याय चुनें</label><select id="aqTarget" class="select">${optsHtml}</select></div>
+        <div class="field"><label>लक्ष्य सेट / अध्याय / वर्ग सेट चुनें</label><select id="aqTarget" class="select">${optsHtml}</select></div>
         <div class="field"><label>प्रश्न</label><textarea id="aqText" class="textarea" placeholder="प्रश्न लिखें..."></textarea></div>
         <div class="grid-2">
           <div class="field"><label>विकल्प A</label><input id="aqA" class="input" /></div>
@@ -1735,18 +2071,15 @@
           <div class="field"><label>विकल्प C</label><input id="aqC" class="input" /></div>
           <div class="field"><label>विकल्प D</label><input id="aqD" class="input" /></div>
         </div>
-        <div class="grid-2">
-          <div class="field"><label>सही विकल्प</label><select id="aqAns" class="select"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div>
-          <div class="field"><label>व्याख्या (exp)</label><input id="aqExp" class="input" placeholder="छोटी व्याख्या..." /></div>
-        </div>
+        <div class="field"><label>सही विकल्प</label><select id="aqAns" class="select"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></div>
         <button class="btn btn-primary" id="aqSaveBtn">➕ प्रश्न जोड़ें</button>
       </div>
       <div class="panel-card">
         <h3>एक साथ अपलोड (Bulk Upload — JSON)</h3>
-        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">फ़ॉर्मेट: <code>[{"q":"प्रश्न?","o":["A","B","C","D"],"a":0,"exp":"व्याख्या"}]</code></p>
+        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">फ़ॉर्मेट: <code>[{"q":"प्रश्न?","o":["A","B","C","D"],"a":0}]</code></p>
         <div class="field"><label>लक्ष्य सेट / अध्याय</label><select id="bulkTarget" class="select">${optsHtml}</select></div>
         <div class="field"><label>JSON फ़ाइल चुनें (या नीचे पेस्ट करें)</label><input id="bulkFile" class="input" type="file" accept=".json,.txt" /></div>
-        <textarea id="bulkTxt" class="textarea" style="min-height:110px;" placeholder='[{"q":"2+2=?","o":["2","3","4","5"],"a":2,"exp":"2+2=4"}]'></textarea>
+        <textarea id="bulkTxt" class="textarea" style="min-height:110px;" placeholder='[{"q":"2+2=?","o":["2","3","4","5"],"a":2}]'></textarea>
         <button class="btn btn-primary btn-sm" id="bulkSaveBtn" style="margin-top:8px;">एक साथ अपलोड करें</button>
       </div>`;
 
@@ -1755,14 +2088,14 @@
       const q = document.getElementById("aqText").value.trim();
       const o = ["aqA","aqB","aqC","aqD"].map(id => document.getElementById(id).value.trim());
       if (!q || o.some(x => !x)) { toast("प्रश्न और चारों विकल्प भरें!"); return; }
-      const item = { q, o, a: Number(document.getElementById("aqAns").value), exp: document.getElementById("aqExp").value.trim() };
+      const item = { q, o, a: Number(document.getElementById("aqAns").value), exp: "" };
       if (!state.customQuestions[tid]) state.customQuestions[tid] = [];
       state.customQuestions[tid].push(item);
       lsSet(LS.customQuestions, state.customQuestions);
       const res = await fbSave("customQuestions/" + tid, state.customQuestions[tid]);
       reportSave(res, "नया प्रश्न");
       document.getElementById("aqText").value = "";
-      ["aqA","aqB","aqC","aqD","aqExp"].forEach(id => document.getElementById(id).value = "");
+      ["aqA","aqB","aqC","aqD"].forEach(id => document.getElementById(id).value = "");
     };
 
     document.getElementById("bulkFile").addEventListener("change", e => {
@@ -1782,7 +2115,7 @@
           if (item && item.q && Array.isArray(item.o) && item.o.length >= 2) {
             state.customQuestions[tid].push({
               q: String(item.q), o: item.o.slice(0, 4).map(String),
-              a: Number(item.a) || 0, exp: String(item.exp || "")
+              a: Number(item.a) || 0, exp: ""
             });
           }
         });
@@ -1797,6 +2130,7 @@
 
   function renderAdminSections(el) {
     const h = state.hiddenSections || {};
+    const classes = getClasses();
     const toggles = [
       { id: "sec_model2027", label: "मॉडल सेट 2027 (पूरा सेक्शन)" },
       { id: "sec_sittings", label: "विषयवार सिटींग सेट (पूरा सेक्शन)" },
@@ -1805,13 +2139,35 @@
       { id: "sec_bank", label: "Question Bank Subjective (पूरा सेक्शन)" }
     ];
     getSittingSubjects().forEach(s => toggles.push({ id: "sub_" + s.id, label: "सिटींग विषय: " + s.label }));
-    (state.customSections || []).forEach(cs => toggles.push({ id: cs.id, label: "नया सेक्शन: " + cs.title, custom: true }));
+    (state.customSections || []).forEach(cs => {
+      const cObj = classes.find(c => c.id === (cs.classId || "class10"));
+      toggles.push({ id: cs.id, label: `[${cObj ? cObj.name : "Class 10"}] ${cs.title}`, custom: true });
+    });
 
     el.innerHTML = `
       <div class="panel-card">
-        <h3>नया सेक्शन बनाएँ</h3>
+        <h3>🎓 अन्य वर्ग (Class) जोड़ें या हटाएँ</h3>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;">जब आप कोई नया वर्ग जोड़ेंगे (जैसे Class 9 या Class 12), तो होम पेज पर अपने-आप वर्ग चुनने की पट्टी दिख जाएगी।</p>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="field"><label>वर्ग का नाम</label><input id="newClsName" class="input" placeholder="जैसे: Class 9 या Class 12" /></div>
+          <div class="field"><label>आइकन (Emoji)</label><input id="newClsIcon" class="input" value="📚" maxlength="4" /></div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="addClsBtn">➕ नया वर्ग जोड़ें</button>
+        <div style="margin-top:12px;">
+          ${classes.map(c => `<div class="toggle-row">
+            <span>${esc(c.icon || "🎓")} <strong>${esc(c.name)}</strong> ${c.isDefault ? '<span class="tag">डिफ़ॉल्ट</span>' : ""}</span>
+            ${c.isDefault ? "" : `<button class="btn btn-danger btn-sm" data-del-cls="${esc(c.id)}">🗑 हटाएँ</button>`}
+          </div>`).join("")}
+        </div>
+      </div>
+      <div class="panel-card">
+        <h3>➕ नया सेक्शन / सेट बनाएँ</h3>
         <div class="grid-2">
-          <div class="field"><label>सेक्शन का नाम</label><input id="csTitle" class="input" placeholder="जैसे: मॉडल पेपर 2026" /></div>
+          <div class="field"><label>किस वर्ग (Class) के लिए?</label>
+            <select id="csClassId" class="select">${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+          </div>
+          <div class="field"><label>आइकन</label><input id="csIcon" class="input" value="★" maxlength="4" /></div>
+          <div class="field"><label>सेक्शन का नाम</label><input id="csTitle" class="input" placeholder="जैसे: विज्ञान अध्याय 1" /></div>
           <div class="field"><label>उप-शीर्षक</label><input id="csSub" class="input" placeholder="महत्वपूर्ण अभ्यास सेट" /></div>
         </div>
         <button class="btn btn-primary btn-sm" id="csAddBtn">➕ नया सेक्शन बनाएँ</button>
@@ -1829,11 +2185,41 @@
         </div>`).join("")}
       </div>`;
 
+    document.getElementById("addClsBtn").onclick = async () => {
+      const name = document.getElementById("newClsName").value.trim();
+      if (!name) { toast("वर्ग का नाम लिखें (जैसे Class 9)"); return; }
+      const id = "cls_" + Date.now();
+      const extra = Array.isArray(state.settings.classes) ? state.settings.classes.slice() : [];
+      extra.push({ id, name, icon: document.getElementById("newClsIcon").value.trim() || "📚" });
+      state.settings.classes = extra;
+      lsSet(LS.settings, state.settings);
+      const res = await fbSave("settings", state.settings);
+      reportSave(res, "नया वर्ग (" + name + ")");
+      renderAdminSections(el);
+    };
+    el.querySelectorAll("[data-del-cls]").forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm("यह वर्ग हटाएँ? (इसके जुड़े कस्टम सेक्शन भी होम से हटेंगे)")) return;
+        const cid = btn.dataset.delCls;
+        state.settings.classes = (state.settings.classes || []).filter(c => c.id !== cid);
+        state.customSections = (state.customSections || []).filter(cs => cs.classId !== cid);
+        if (state.activeClassId === cid) state.activeClassId = "class10";
+        lsSet(LS.settings, state.settings);
+        lsSet(LS.customSections, state.customSections);
+        const res = await fbSave("settings", state.settings);
+        await fbSave("customSections", state.customSections);
+        reportSave(res, "वर्ग हटाना");
+        renderAdminSections(el);
+      };
+    });
+
     document.getElementById("csAddBtn").onclick = async () => {
       const title = document.getElementById("csTitle").value.trim();
       if (!title) { toast("सेक्शन का नाम लिखें"); return; }
       const id = "custom_" + Date.now();
-      state.customSections.push({ id, title, subtitle: document.getElementById("csSub").value.trim() || "Class 10 अभ्यास", questions: [] });
+      const classId = document.getElementById("csClassId").value || "class10";
+      const icon = document.getElementById("csIcon").value.trim() || "★";
+      state.customSections.push({ id, classId, icon, title, subtitle: document.getElementById("csSub").value.trim() || "अभ्यास सेट", questions: [] });
       lsSet(LS.customSections, state.customSections);
       const res = await fbSave("customSections", state.customSections);
       reportSave(res, "नया सेक्शन");
@@ -1853,7 +2239,8 @@
         if (!confirm("यह कस्टम सेक्शन हटाएँ?")) return;
         state.customSections = state.customSections.filter(c => c.id !== btn.dataset.delCs);
         lsSet(LS.customSections, state.customSections);
-        await fbSave("customSections", state.customSections);
+        const res = await fbSave("customSections", state.customSections);
+        reportSave(res, "सेक्शन हटाना");
         renderAdminSections(el);
       };
     });
@@ -2051,6 +2438,7 @@
 
   function boot() {
     applyTheme(lsGet(LS.theme, "dark"));
+    applyHomeDesign();
     initFirebase();
 
     document.getElementById("loginThemeBtn").onclick = toggleTheme;
