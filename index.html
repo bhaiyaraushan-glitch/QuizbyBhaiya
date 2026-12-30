@@ -528,6 +528,51 @@
     .sync-banner.auth { background: rgba(217, 119, 6, 0.16); border-color: var(--amber); color: var(--text); }
     .sync-banner.live { background: rgba(22, 163, 74, 0.16); border-color: var(--green); color: var(--text); }
 
+    /* ===== Class Switcher (shown when Admin adds extra classes) ===== */
+    .class-switcher {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px;
+    }
+    .class-pill {
+      padding: 8px 16px; border-radius: 99px; border: 1.5px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 0.84rem; font-weight: 800;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+    }
+    .class-pill.active {
+      background: linear-gradient(135deg, var(--red-bright), var(--red-dark));
+      color: #fff; border-color: var(--red);
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.35);
+    }
+
+    /* ===== Home Layout & Accent Variants ===== */
+    .card-grid.list-mode { grid-template-columns: 1fr !important; gap: 9px; }
+    .card-grid.list-mode .cat-card {
+      flex-direction: row; align-items: center; padding: 12px 14px; gap: 12px;
+    }
+    .card-grid.list-mode .cat-card::after { display: none; }
+    .card-grid.list-mode .cat-ico { flex-shrink: 0; }
+    .card-grid.list-mode .cat-body { flex: 1; min-width: 0; }
+    .card-grid.list-mode .cat-meta { margin-top: 0; white-space: nowrap; }
+    [data-accent="royal"] { --red: #b91c1c; --red-dark: #7f1d1d; --red-bright: #f43f5e; --red-soft: rgba(244, 63, 94, 0.15); }
+    [data-accent="crimson"] { --red: #e11d48; --red-dark: #9f1239; --red-bright: #fb7185; --red-soft: rgba(225, 29, 72, 0.15); }
+    [data-accent="highcontrast"] { --border: #ffffff55; }
+    [data-theme="light"][data-accent="highcontrast"] { --border: #09090b55; }
+
+    /* Fix AD box text wrap cleanly inside 114x114px */
+    .test-ad-box .ad-fallback-txt {
+      padding: 6px; font-size: 0.7rem; font-weight: 800; line-height: 1.28;
+      width: 100%; overflow-wrap: anywhere; word-break: break-word;
+    }
+    .test-ad-box .ad-handle {
+      color: var(--red-bright); font-size: 0.56rem; display: block; margin-top: 2px;
+      letter-spacing: -0.2px;
+    }
+    .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .fpill {
+      padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border);
+      background: var(--pill-bg); font-size: 0.76rem; font-weight: 700; cursor: pointer;
+    }
+    .fpill.active { background: var(--red); color: #fff; border-color: var(--red); }
+
     /* ===== Modal & Toast ===== */
     .modal-bg {
       position: fixed; inset: 0; z-index: 200;
